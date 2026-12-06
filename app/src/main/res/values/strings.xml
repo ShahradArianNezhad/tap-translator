@@ -1,0 +1,36 @@
+<resources>
+    <string name="app_name">German Translator Overlay</string>
+    <string name="welcome_title">German, translated in place.</string>
+    <string name="welcome_subtitle">Keep scrolling Instagram or another app. Tap the floating DE→EN bubble to read the current screen in English.</string>
+    <string name="privacy_note">Your screen is read only after you grant Android screen-capture permission. OCR and translation run on this device; no screenshots or text are sent to a server.</string>
+    <string name="battery_note">The persistent notification keeps the overlay available while you use other apps. Stop the translator at any time from the notification or here.</string>
+    <string name="start_translator">Start Translator</string>
+    <string name="stop_translator">Stop Translator</string>
+    <string name="status_ready">Grant overlay, notification, and screen-capture access to start.</string>
+    <string name="status_running">Translator active. Switch to an app and tap the blue DE→EN bubble.</string>
+    <string name="status_needs_capture">Screen-capture access expired. Tap the button to grant it again.</string>
+    <string name="grant_screen_access">Grant screen access</string>
+    <string name="status_stopped">Translator stopped.</string>
+    <string name="status_overlay_required">Allow display over other apps, then return here.</string>
+    <string name="status_screen_capture">Allow screen capture to read text on other apps.</string>
+    <string name="notification_channel_name">German Translator</string>
+    <string name="notification_channel_description">Keeps the floating translator available over other apps.</string>
+    <string name="notification_title">German Translator active</string>
+    <string name="notification_text">Tap the bubble to translate. This foreground service keeps it available; processing stays on-device.</string>
+    <string name="notification_stop">Stop</string>
+    <string name="no_text_detected">No text detected</string>
+    <string name="capture_permission_title">Screen capture is required</string>
+    <string name="capture_permission_message">The translator needs Android screen-capture permission to read text in Instagram and other apps. It only processes the captured image on this device.</string>
+    <string name="ok">OK</string>
+    <string name="open_app">Open app</string>
+    <string name="retry">Retry</string>
+    <string name="capture_error">Could not capture the screen. Reopen the translator and grant screen-capture access again.</string>
+    <string name="translation_error">Could not translate this screen. If this is the first use, check your internet connection so ML Kit can download its German language model, then retry.</string>
+    <string name="screen_capture_ended">Screen capture ended. Open the app to grant access again.</string>
+    <string name="missing_capture_permission">Screen-capture access is not available. Open the app and start the translator again.</string>
+    <string name="result_heading">SCREEN TRANSLATION</string>
+    <string name="label_german">GERMAN</string>
+    <string name="label_english">ENGLISH</string>
+    <string name="close_result">Close translation</string>
+    <string name="loading_translation">Translating…</string>
+</resources>
