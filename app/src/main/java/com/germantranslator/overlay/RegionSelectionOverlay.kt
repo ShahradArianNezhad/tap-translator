@@ -257,9 +257,11 @@ internal class RegionSelectionOverlay(context: Context) {
             }
 
             getLocationOnScreen(location)
-            visibleSelection.set(selection).apply {
-                offset(-location[0].toFloat(), -location[1].toFloat())
-            }
+            visibleSelection.set(selection)
+            visibleSelection.offset(
+                -location[0].toFloat(),
+                -location[1].toFloat(),
+            )
             val left = visibleSelection.left.coerceIn(0f, width.toFloat())
             val top = visibleSelection.top.coerceIn(0f, height.toFloat())
             val right = visibleSelection.right.coerceIn(0f, width.toFloat())
