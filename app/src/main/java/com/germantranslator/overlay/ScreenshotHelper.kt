@@ -19,23 +19,23 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Keeps one VirtualDisplay alive for the lifetime of a MediaProjection session.
- * Android 14 allows only one VirtualDisplay per user-approved session, so each
- * selected region waits for a fresh ImageReader frame instead of creating another one.
+ * Keeps one VirtualDisplay alive for the lifetime of a MediaProjection session,
+ * while detaching its output Surface and releasing ImageReader buffers whenever idle.
+ *
+ * Android 14 allows only one VirtualDisplay per user-approved session, so instead of
+ * recreating the VirtualDisplay, each capture attaches a temporary ImageReader surface,
+ * grabs a fresh frame, and immediately detaches and closes the ImageReader again.
  */
 internal class ScreenshotHelper(
     context: Context,
     private val projection: MediaProjection,
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private val imageThread = HandlerThread("translator-screen-capture").apply { start() }
-    private val imageHandler = Handler(imageThread.looper)
     private val lock = Any()
 
-    @Volatile
-    private var imageReader: ImageReader? = null
-
-    @Volatile
+    private var imageThread: HandlerThread? = null
+    private var imageHandler: Handler? = null
+    private var activeReader: ImageReader? = null
     private var closed = false
 
     private var virtualDisplay: VirtualDisplay? = null
@@ -49,51 +49,91 @@ internal class ScreenshotHelper(
         width = size.width
         height = size.height
         densityDpi = size.densityDpi
-        val reader = createReader(width, height)
-        imageReader = reader
         virtualDisplay = projection.createVirtualDisplay(
             "GermanTranslatorOverlay",
             width,
             height,
             densityDpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader.surface,
             null,
-            imageHandler,
-        ) ?: run {
-            reader.close()
-            imageReader = null
-            imageThread.quitSafely()
-            throw IllegalStateException("Android could not create a screen-capture display.")
-        }
+            null,
+            null,
+        ) ?: throw IllegalStateException("Android could not create a screen-capture display.")
     }
 
-    suspend fun capture(region: ScreenRegion? = null): Bitmap = withTimeout(CAPTURE_TIMEOUT_MS) {
-        val fullBitmap = suspendCancellableCoroutine<Bitmap> { continuation ->
-            val rejection = synchronized(lock) {
-                when {
-                    closed -> "Screen capture is no longer available."
-                    pendingCapture != null -> "A screen capture is already in progress."
-                    else -> {
-                        pendingCapture = continuation
-                        null
+    suspend fun capture(region: ScreenRegion? = null): Bitmap {
+        val fullBitmap = try {
+            withTimeout(CAPTURE_TIMEOUT_MS) {
+                suspendCancellableCoroutine { continuation ->
+                    var rejection: Throwable? = null
+                    synchronized(lock) {
+                        when {
+                            closed -> {
+                                rejection = IllegalStateException("Screen capture is no longer available.")
+                            }
+                            pendingCapture != null -> {
+                                rejection = IllegalStateException("A screen capture is already in progress.")
+                            }
+                            region != null && !region.isValid() -> {
+                                rejection = IllegalArgumentException("The selected screen region is invalid.")
+                            }
+                            else -> {
+                                val size = displaySize()
+                                if (region != null && (size.width != region.screenWidth || size.height != region.screenHeight)) {
+                                    rejection = IllegalStateException("The screen changed size. Select the area again.")
+                                } else {
+                                    try {
+                                        if (size.width != width || size.height != height || size.densityDpi != densityDpi) {
+                                            virtualDisplay?.resize(size.width, size.height, size.densityDpi)
+                                            width = size.width
+                                            height = size.height
+                                            densityDpi = size.densityDpi
+                                        }
+                                        val handler = ensureImageHandlerLocked()
+                                        val reader = createReader(width, height, handler)
+                                        try {
+                                            virtualDisplay?.setSurface(reader.surface)
+                                        } catch (error: Exception) {
+                                            reader.setOnImageAvailableListener(null, null)
+                                            reader.close()
+                                            throw error
+                                        }
+                                        activeReader = reader
+                                        pendingCapture = continuation
+                                    } catch (error: Exception) {
+                                        detachCaptureSurfaceLocked()
+                                        rejection = error
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val error = rejection
+                    if (error != null) {
+                        continuation.resumeWithException(error)
+                        return@suspendCancellableCoroutine
+                    }
+
+                    continuation.invokeOnCancellation {
+                        synchronized(lock) {
+                            if (pendingCapture === continuation) {
+                                pendingCapture = null
+                                detachCaptureSurfaceLocked()
+                            }
+                        }
                     }
                 }
             }
-
-            if (rejection != null) {
-                continuation.resumeWithException(IllegalStateException(rejection))
-                return@suspendCancellableCoroutine
-            }
-
-            continuation.invokeOnCancellation {
-                synchronized(lock) {
-                    if (pendingCapture === continuation) pendingCapture = null
+        } finally {
+            synchronized(lock) {
+                if (pendingCapture == null) {
+                    detachCaptureSurfaceLocked()
                 }
             }
         }
 
-        if (region == null) {
+        return if (region == null) {
             fullBitmap
         } else {
             cropToRegion(fullBitmap, region)
@@ -131,98 +171,130 @@ internal class ScreenshotHelper(
 
     /** Reuses the same VirtualDisplay when the device rotates or its size changes. */
     fun refreshDisplaySize() {
-        if (closed) return
-        val size = displaySize()
-        if (size.width == width && size.height == height && size.densityDpi == densityDpi) return
-
         val waiting = synchronized(lock) {
+            if (closed) return
+            val size = displaySize()
+            if (size.width == width && size.height == height && size.densityDpi == densityDpi) return
+
             val current = pendingCapture
             pendingCapture = null
+            detachCaptureSurfaceLocked()
+
+            virtualDisplay?.resize(size.width, size.height, size.densityDpi)
+            width = size.width
+            height = size.height
+            densityDpi = size.densityDpi
             current
         }
+
         waiting?.takeIf { it.isActive }?.resumeWithException(
             IllegalStateException("The screen changed size. Tap the translator again."),
         )
-
-        val oldReader = imageReader
-        val newReader = createReader(size.width, size.height)
-        try {
-            virtualDisplay?.resize(size.width, size.height, size.densityDpi)
-            virtualDisplay?.setSurface(newReader.surface)
-        } catch (error: Exception) {
-            newReader.setOnImageAvailableListener(null, null)
-            newReader.close()
-            throw error
-        }
-
-        width = size.width
-        height = size.height
-        densityDpi = size.densityDpi
-        imageReader = newReader
-        oldReader?.setOnImageAvailableListener(null, null)
-        oldReader?.close()
     }
 
     fun close() {
         val waiting = synchronized(lock) {
             if (closed) return
             closed = true
-            pendingCapture.also { pendingCapture = null }
+            val current = pendingCapture
+            pendingCapture = null
+            detachCaptureSurfaceLocked()
+            virtualDisplay?.release()
+            virtualDisplay = null
+            current
         }
         waiting?.takeIf { it.isActive }?.cancel(CancellationException("Screen capture stopped."))
-
-        imageReader?.setOnImageAvailableListener(null, null)
-        imageReader?.close()
-        imageReader = null
-        virtualDisplay?.release()
-        virtualDisplay = null
-        imageThread.quitSafely()
     }
 
-    private fun createReader(width: Int, height: Int): ImageReader =
+    private fun ensureImageHandlerLocked(): Handler {
+        val existingHandler = imageHandler
+        val existingThread = imageThread
+        if (existingHandler != null && existingThread != null && existingThread.isAlive) {
+            return existingHandler
+        }
+        val thread = HandlerThread("translator-screen-capture").apply { start() }
+        val handler = Handler(thread.looper)
+        imageThread = thread
+        imageHandler = handler
+        return handler
+    }
+
+    private fun detachCaptureSurfaceLocked() {
+        val reader = activeReader
+        activeReader = null
+        runCatching { virtualDisplay?.setSurface(null) }
+        if (reader != null) {
+            runCatching { reader.setOnImageAvailableListener(null, null) }
+            runCatching { reader.close() }
+        }
+        stopImageThreadIfIdleLocked()
+    }
+
+    private fun stopImageThreadIfIdleLocked() {
+        if (activeReader != null || pendingCapture != null) return
+        imageHandler = null
+        imageThread?.quitSafely()
+        imageThread = null
+    }
+
+    private fun createReader(width: Int, height: Int, handler: Handler): ImageReader =
         ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, MAX_IMAGES).apply {
-            setOnImageAvailableListener({ source -> onImageAvailable(source) }, imageHandler)
+            setOnImageAvailableListener({ source -> onImageAvailable(source) }, handler)
         }
 
     private fun onImageAvailable(source: ImageReader) {
-        val image = try {
-            source.acquireLatestImage()
-        } catch (_: IllegalStateException) {
-            null
-        } ?: return
+        val image: Image
+        val continuation: kotlinx.coroutines.CancellableContinuation<Bitmap>?
 
-        if (closed || source !== imageReader) {
-            image.close()
-            return
-        }
-
-        val continuation = synchronized(lock) {
-            val waiting = pendingCapture
-            if (waiting?.isActive == true) {
-                pendingCapture = null
-                waiting
-            } else {
-                if (waiting != null) pendingCapture = null
-                null
+        synchronized(lock) {
+            if (closed || source !== activeReader) {
+                runCatching { source.acquireLatestImage()?.close() }
+                return
             }
-        }
 
-        if (continuation == null) {
-            image.close()
-            return
+            val acquired = try {
+                source.acquireLatestImage()
+            } catch (_: IllegalStateException) {
+                null
+            } ?: return
+
+            val waiting = pendingCapture
+            if (waiting?.isActive != true) {
+                acquired.close()
+                pendingCapture = null
+                detachCaptureSurfaceLocked()
+                return
+            }
+
+            pendingCapture = null
+            // Detach the VirtualDisplay surface right away so SurfaceFlinger stops rendering
+            // extra frames, but keep the ImageReader open until we finish copying the Image plane.
+            runCatching { virtualDisplay?.setSurface(null) }
+            runCatching { source.setOnImageAvailableListener(null, null) }
+            image = acquired
+            continuation = waiting
         }
 
         try {
             val bitmap = imageToBitmap(image)
-            if (continuation.isActive) {
+            if (continuation?.isActive == true) {
                 continuation.resume(bitmap)
             } else {
                 bitmap.recycle()
             }
         } catch (error: Exception) {
-            if (continuation.isActive) continuation.resumeWithException(error)
+            if (continuation?.isActive == true) {
+                continuation.resumeWithException(error)
+            }
         } finally {
-            image.close()
+            runCatching { image.close() }
+            synchronized(lock) {
+                if (activeReader === source) {
+                    activeReader = null
+                    runCatching { source.close() }
+                    stopImageThreadIfIdleLocked()
+                }
+            }
         }
     }
 
