@@ -1,15 +1,15 @@
 <resources>
     <string name="app_name">nate mogger 3000</string>
     <string name="welcome_title">German, translated in place.</string>
-    <string name="welcome_subtitle">Keep scrolling Instagram or another app. Tap the floating DE→EN bubble, then drag over the text you want translated.</string>
+    <string name="welcome_subtitle">Keep scrolling Instagram or another app. Tap the floating blue bubble, then drag over the text you want translated.</string>
     <string name="privacy_note">Your screen is read only after you grant Android screen-capture permission and select an area. OCR and translation run on this device; no screenshots or text are sent to a server.</string>
     <string name="quick_translation_title">A quick translation, without leaving your feed</string>
-    <string name="quick_translation_steps">1. Allow display over other apps.\n2. Approve Android screen capture.\n3. Open Instagram, tap the floating DE→EN bubble, and drag over the text to translate.</string>
+    <string name="quick_translation_steps">1. Allow display over other apps.\n2. Approve Android screen capture.\n3. Open Instagram, tap the floating blue bubble, and drag over the text to translate.</string>
     <string name="battery_note">The persistent notification keeps the overlay available while you use other apps. Stop the translator at any time from the notification or here.</string>
     <string name="start_translator">Start Translator</string>
     <string name="stop_translator">Stop Translator</string>
     <string name="status_ready">Grant overlay, notification, and screen-capture access to start.</string>
-    <string name="status_running">Translator active. Tap the blue DE→EN bubble, then drag over an area to translate.</string>
+    <string name="status_running">Translator active. Tap the blue bubble, then drag over an area to translate.</string>
     <string name="status_needs_capture">Screen-capture access expired. Tap the button to grant it again.</string>
     <string name="grant_screen_access">Grant screen access</string>
     <string name="status_stopped">Translator stopped.</string>

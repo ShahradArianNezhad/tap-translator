@@ -28,7 +28,7 @@ internal class OverlayManager(private val context: Context) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
 
-    private var bubbleView: TextView? = null
+    private var bubbleView: View? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
     private var cardView: View? = null
     private var bubbleClick: (() -> Unit)? = null
@@ -41,12 +41,7 @@ internal class OverlayManager(private val context: Context) {
         if (bubbleView != null) return
         if (!Settings.canDrawOverlays(context)) return
 
-        val bubble = TextView(context).apply {
-            text = "DE→EN"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+        val bubble = View(context).apply {
             alpha = 0.9f
             elevation = dp(8).toFloat()
             background = GradientDrawable().apply {
@@ -454,7 +449,7 @@ internal class OverlayManager(private val context: Context) {
     }
 
     private companion object {
-        const val BUBBLE_SIZE_DP = 60
+        const val BUBBLE_SIZE_DP = 48
         const val CARD_WIDTH_DP = 300
     }
 }
