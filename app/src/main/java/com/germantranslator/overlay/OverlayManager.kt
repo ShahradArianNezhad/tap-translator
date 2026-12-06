@@ -52,7 +52,7 @@ internal class OverlayManager(private val context: Context) {
                 shape = GradientDrawable.OVAL
                 setColor(Color.rgb(33, 150, 243))
             }
-            contentDescription = "Translate the current screen from German to English. Drag to move."
+            contentDescription = context.getString(R.string.bubble_content_description)
             isClickable = true
             isFocusable = false
             setOnClickListener { bubbleClick?.invoke() }

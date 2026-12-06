@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 /** Foreground owner for the screen-capture session and the cross-app overlay windows. */
 class OverlayService : LifecycleService() {
     private lateinit var overlayManager: OverlayManager
+    private lateinit var regionSelectionOverlay: RegionSelectionOverlay
     private var translatorHelper: TranslatorHelper? = null
 
     private var mediaProjection: MediaProjection? = null
@@ -33,6 +34,7 @@ class OverlayService : LifecycleService() {
     private var screenshotHelper: ScreenshotHelper? = null
     private var translationJob: Job? = null
     private var requestGeneration = 0
+    private var isSelecting = false
     private var isProcessing = false
     private var isDestroying = false
 
@@ -42,6 +44,7 @@ class OverlayService : LifecycleService() {
         super.onCreate()
         createNotificationChannel()
         overlayManager = OverlayManager(this)
+        regionSelectionOverlay = RegionSelectionOverlay(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -87,6 +90,8 @@ class OverlayService : LifecycleService() {
         requestGeneration += 1
         translationJob?.cancel()
         translationJob = null
+        isSelecting = false
+        regionSelectionOverlay.dismiss()
         isProcessing = false
         overlayManager.onConfigurationChanged(newConfig)
         try {
@@ -101,6 +106,8 @@ class OverlayService : LifecycleService() {
         requestGeneration += 1
         translationJob?.cancel()
         translationJob = null
+        isSelecting = false
+        regionSelectionOverlay.dismiss()
         overlayManager.removeAll()
         screenshotHelper?.close()
         screenshotHelper = null
@@ -163,6 +170,8 @@ class OverlayService : LifecycleService() {
                         screenshotHelper = null
                         mediaProjection = null
                         projectionCallback = null
+                        isSelecting = false
+                        regionSelectionOverlay.dismiss()
                         TranslatorState.setCaptureReady(this@OverlayService, false)
                         overlayManager.showError(
                             message = getString(R.string.screen_capture_ended),
@@ -192,17 +201,52 @@ class OverlayService : LifecycleService() {
     }
 
     private fun onBubbleTapped() {
-        if (isProcessing || isDestroying) return
+        if (isSelecting || isProcessing || isDestroying) return
         val captureHelper = screenshotHelper
         if (captureHelper == null) {
-            overlayManager.showError(
-                message = getString(R.string.missing_capture_permission),
-                actionLabel = getString(R.string.open_app),
-                onAction = ::openMainActivity,
-            )
+            showMissingCapturePermission()
             return
         }
 
+        isSelecting = true
+        overlayManager.dismissCard()
+        val opened = regionSelectionOverlay.show(
+            onRegionSelected = ::onRegionSelected,
+            onRegionCancelled = ::onRegionSelectionCancelled,
+        )
+        if (!opened) {
+            isSelecting = false
+            overlayManager.showError(
+                message = getString(R.string.region_selection_unavailable),
+                actionLabel = getString(R.string.open_app),
+                onAction = ::openMainActivity,
+            )
+        }
+    }
+
+    private fun onRegionSelected(region: ScreenRegion) {
+        isSelecting = false
+        val captureHelper = screenshotHelper
+        if (captureHelper == null) {
+            showMissingCapturePermission()
+            return
+        }
+        translateRegion(captureHelper, region)
+    }
+
+    private fun onRegionSelectionCancelled() {
+        isSelecting = false
+    }
+
+    private fun showMissingCapturePermission() {
+        overlayManager.showError(
+            message = getString(R.string.missing_capture_permission),
+            actionLabel = getString(R.string.open_app),
+            onAction = ::openMainActivity,
+        )
+    }
+
+    private fun translateRegion(captureHelper: ScreenshotHelper, region: ScreenRegion) {
         isProcessing = true
         requestGeneration += 1
         val generation = requestGeneration
@@ -211,9 +255,10 @@ class OverlayService : LifecycleService() {
         translationJob = lifecycleScope.launch {
             var bitmap: Bitmap? = null
             try {
-                // Let SurfaceFlinger commit the hidden overlay before requesting the next frame.
+                // Let SurfaceFlinger commit the removed selector and hidden bubble
+                // before requesting the next frame.
                 delay(100)
-                val capturedBitmap = captureHelper.capture()
+                val capturedBitmap = captureHelper.capture(region)
                 bitmap = capturedBitmap
                 overlayManager.restoreBubble()
                 overlayManager.showLoading(getString(R.string.loading_translation))

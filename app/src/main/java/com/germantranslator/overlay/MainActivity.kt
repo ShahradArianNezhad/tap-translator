@@ -156,14 +156,14 @@ class MainActivity : ComponentActivity() {
             elevation = dp(3).toFloat()
         }
         val instructionsTitle = TextView(this).apply {
-            text = "A quick translation, without leaving your feed"
+            text = getString(R.string.quick_translation_title)
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(23, 33, 47))
         }
         instructions.addView(instructionsTitle, matchWrap())
         val steps = TextView(this).apply {
-            text = "1. Allow display over other apps.\n2. Approve Android screen capture.\n3. Open Instagram and tap the floating DE→EN bubble."
+            text = getString(R.string.quick_translation_steps)
             textSize = 14f
             setTextColor(Color.rgb(91, 105, 124))
             setLineSpacing(dp(5).toFloat(), 1f)

@@ -1,6 +1,6 @@
 # German Translator Overlay (Android MVP)
 
-A single-module Kotlin Android app that displays a draggable **DE→EN** bubble over Instagram and other apps. Tapping it captures the current screen with Android's user-approved MediaProjection API, recognizes visible German text with on-device ML Kit OCR, translates it to English with on-device ML Kit Translation, and displays both texts in a dismissible overlay card.
+A single-module Kotlin Android app that displays a draggable **DE→EN** bubble over Instagram and other apps. Tapping it opens a full-screen selection overlay: drag over the area you want translated and release. The app captures the screen with Android's user-approved MediaProjection API, crops it to the selected region in memory, recognizes the German text with on-device ML Kit OCR, translates it to English with on-device ML Kit Translation, and displays both texts in a dismissible overlay card.
 
 ## Build
 
@@ -19,7 +19,7 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 3. Allow notifications on Android 13+ (if declined, Android still keeps the foreground-service entry in system task controls).
 4. Approve Android's screen-capture consent dialog. This is required before the overlay service starts; Android only lets an Activity show this consent dialog.
 5. Open Instagram (or another app) and navigate to a German post or screen.
-6. Tap the floating blue **DE→EN** bubble. The card shows the recognized German and its English translation. Tap **✕** to dismiss it; the bubble remains available. Drag the bubble to move it.
+6. Tap the floating blue **DE→EN** bubble, then drag a box over the text or region you want translated. Release to capture that area; tap **Cancel** (or press Back) to leave selection mode without translating. The card shows the recognized German and its English translation. Tap **✕** to dismiss it; the bubble remains available. Drag the bubble to move it.
 7. Use **Stop** in the persistent notification or **Stop Translator** in the app to remove the bubble and end the capture session.
 
 If Instagram is unavailable in a test environment, use another app displaying German text. Secure/DRM-protected content may be blank in Android screen captures.
@@ -39,4 +39,6 @@ If Instagram is unavailable in a test environment, use another app displaying Ge
 - `ScreenshotHelper.kt` — one reusable VirtualDisplay and ImageReader, including rotation resizing.
 - `TranslatorHelper.kt` — ML Kit OCR and German→English translation.
 - `OverlayManager.kt` — draggable bubble, loading state, result and retry cards.
+- `RegionSelectionOverlay.kt` — full-screen drag-to-select overlay with a cancel action.
+- `ScreenRegion.kt` — selected screen bounds and capture coordinate validation.
 - `app/src/main/AndroidManifest.xml` — overlay, notification, and mediaProjection foreground-service declarations.
