@@ -1,4 +1,5 @@
 <resources>
+    <color name="launcher_background">#093C37</color>
     <color name="translator_blue">#2196F3</color>
     <color name="screen_background">#F4F7FB</color>
     <color name="primary_text">#17212F</color>
