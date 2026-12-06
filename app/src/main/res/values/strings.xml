@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">German Translator Overlay</string>
+    <string name="app_name">nate mogger 3000</string>
     <string name="welcome_title">German, translated in place.</string>
     <string name="welcome_subtitle">Keep scrolling Instagram or another app. Tap the floating DE→EN bubble, then drag over the text you want translated.</string>
     <string name="privacy_note">Your screen is read only after you grant Android screen-capture permission and select an area. OCR and translation run on this device; no screenshots or text are sent to a server.</string>

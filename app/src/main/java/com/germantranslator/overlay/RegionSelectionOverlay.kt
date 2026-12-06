@@ -93,7 +93,7 @@ internal class RegionSelectionOverlay(context: Context) {
         )
 
         val toolbarWidth = (size.width - dp(32)).coerceAtMost(dp(380)).coerceAtLeast(dp(160))
-        val root = FrameLayout(appContext).apply {
+        val root = BackHandlingFrameLayout(appContext, ::cancel).apply {
             isClickable = true
             isFocusable = true
             isFocusableInTouchMode = true
@@ -110,14 +110,6 @@ internal class RegionSelectionOverlay(context: Context) {
                     Gravity.TOP or Gravity.CENTER_HORIZONTAL,
                 ).apply { topMargin = dp(16) },
             )
-            setOnKeyListener { _, keyCode, event ->
-                if (keyCode != KeyEvent.KEYCODE_BACK) {
-                    false
-                } else {
-                    if (event.action == MotionEvent.ACTION_UP && !event.isCanceled) cancel()
-                    true
-                }
-            }
             ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
                 val bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
@@ -207,6 +199,19 @@ internal class RegionSelectionOverlay(context: Context) {
     private fun dp(value: Int): Int = (value * appContext.resources.displayMetrics.density).toInt()
 
     private data class DisplaySize(val width: Int, val height: Int)
+
+    private class BackHandlingFrameLayout(
+        context: Context,
+        private val onBackPressed: () -> Unit,
+    ) : FrameLayout(context) {
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBackPressed()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+    }
 
     private class SelectionView(
         context: Context,

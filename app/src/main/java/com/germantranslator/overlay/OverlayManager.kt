@@ -11,6 +11,7 @@ import android.os.Build
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -86,7 +87,7 @@ internal class OverlayManager(private val context: Context) {
     }
 
     fun showLoading(message: String) {
-        val row = LinearLayout(context).apply {
+        val row = BackHandlingLinearLayout(context, ::dismissCard).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(15), dp(18), dp(15))
@@ -256,7 +257,7 @@ internal class OverlayManager(private val context: Context) {
         ))
     }
 
-    private fun newWhiteCard(): LinearLayout = LinearLayout(context).apply {
+    private fun newWhiteCard(): LinearLayout = BackHandlingLinearLayout(context, ::dismissCard).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(10), dp(16), dp(16))
         background = rounded(Color.WHITE, dp(16).toFloat())
@@ -424,6 +425,19 @@ internal class OverlayManager(private val context: Context) {
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
 
     private data class ScreenSize(val width: Int, val height: Int)
+
+    private class BackHandlingLinearLayout(
+        context: Context,
+        private val onBackPressed: () -> Unit,
+    ) : LinearLayout(context) {
+        override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) onBackPressed()
+                return true
+            }
+            return super.dispatchKeyEvent(event)
+        }
+    }
 
     private class CappedScrollView(context: Context, private val maxHeight: Int) : ScrollView(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
