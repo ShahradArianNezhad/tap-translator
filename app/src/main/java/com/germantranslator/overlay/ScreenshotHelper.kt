@@ -21,7 +21,7 @@ import kotlin.coroutines.resumeWithException
 /**
  * Keeps one VirtualDisplay alive for the lifetime of a MediaProjection session.
  * Android 14 allows only one VirtualDisplay per user-approved session, so each
- * bubble tap waits for a fresh ImageReader frame instead of creating another one.
+ * selected region waits for a fresh ImageReader frame instead of creating another one.
  */
 internal class ScreenshotHelper(
     context: Context,
@@ -68,8 +68,8 @@ internal class ScreenshotHelper(
         }
     }
 
-    suspend fun capture(): Bitmap = withTimeout(CAPTURE_TIMEOUT_MS) {
-        suspendCancellableCoroutine { continuation ->
+    suspend fun capture(region: ScreenRegion? = null): Bitmap = withTimeout(CAPTURE_TIMEOUT_MS) {
+        val fullBitmap = suspendCancellableCoroutine<Bitmap> { continuation ->
             val rejection = synchronized(lock) {
                 when {
                     closed -> "Screen capture is no longer available."
@@ -92,6 +92,41 @@ internal class ScreenshotHelper(
                 }
             }
         }
+
+        if (region == null) {
+            fullBitmap
+        } else {
+            cropToRegion(fullBitmap, region)
+        }
+    }
+
+    private fun cropToRegion(bitmap: Bitmap, region: ScreenRegion): Bitmap {
+        if (!region.isValid()) {
+            bitmap.recycle()
+            throw IllegalArgumentException("The selected screen region is invalid.")
+        }
+        if (width != region.screenWidth || height != region.screenHeight) {
+            bitmap.recycle()
+            throw IllegalStateException("The screen changed size. Select the area again.")
+        }
+
+        // The selector works in display pixels. Scale those coordinates if Android
+        // supplies a capture bitmap with different dimensions.
+        val scaleX = bitmap.width.toFloat() / region.screenWidth
+        val scaleY = bitmap.height.toFloat() / region.screenHeight
+        val left = (region.left * scaleX).toInt().coerceIn(0, bitmap.width - 1)
+        val top = (region.top * scaleY).toInt().coerceIn(0, bitmap.height - 1)
+        val right = (region.right * scaleX).toInt().coerceIn(left + 1, bitmap.width)
+        val bottom = (region.bottom * scaleY).toInt().coerceIn(top + 1, bitmap.height)
+
+        val cropped = try {
+            Bitmap.createBitmap(bitmap, left, top, right - left, bottom - top)
+        } catch (error: Exception) {
+            bitmap.recycle()
+            throw error
+        }
+        if (cropped !== bitmap) bitmap.recycle()
+        return cropped
     }
 
     /** Reuses the same VirtualDisplay when the device rotates or its size changes. */
