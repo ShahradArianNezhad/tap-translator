@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -33,6 +34,7 @@ class OverlayService : LifecycleService() {
     private var projectionCallback: MediaProjection.Callback? = null
     private var screenshotHelper: ScreenshotHelper? = null
     private var translationJob: Job? = null
+    private var idleCleanupJob: Job? = null
     private var requestGeneration = 0
     private var isSelecting = false
     private var isProcessing = false
@@ -63,13 +65,8 @@ class OverlayService : LifecycleService() {
             return START_NOT_STICKY
         }
 
-        try {
-            if (translatorHelper == null) translatorHelper = TranslatorHelper()
-        } catch (_: Exception) {
-            TranslatorState.setRunning(this, false)
-            TranslatorState.setCaptureReady(this, false)
-            stopSelf()
-            return START_NOT_STICKY
+        if (translatorHelper == null) {
+            translatorHelper = TranslatorHelper()
         }
 
         if (intent == null) {
@@ -93,6 +90,7 @@ class OverlayService : LifecycleService() {
         isSelecting = false
         regionSelectionOverlay.dismiss()
         isProcessing = false
+        scheduleIdleCleanup()
         overlayManager.onConfigurationChanged(newConfig)
         try {
             screenshotHelper?.refreshDisplaySize()
@@ -101,9 +99,34 @@ class OverlayService : LifecycleService() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!isProcessing && (
+                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                )
+        ) {
+            idleCleanupJob?.cancel()
+            idleCleanupJob = null
+            translatorHelper?.releaseIdleResources()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (!isProcessing) {
+            idleCleanupJob?.cancel()
+            idleCleanupJob = null
+            translatorHelper?.releaseIdleResources()
+        }
+    }
+
     override fun onDestroy() {
         isDestroying = true
         requestGeneration += 1
+        idleCleanupJob?.cancel()
+        idleCleanupJob = null
         translationJob?.cancel()
         translationJob = null
         isSelecting = false
@@ -247,6 +270,8 @@ class OverlayService : LifecycleService() {
     }
 
     private fun translateRegion(captureHelper: ScreenshotHelper, region: ScreenRegion) {
+        idleCleanupJob?.cancel()
+        idleCleanupJob = null
         isProcessing = true
         requestGeneration += 1
         val generation = requestGeneration
@@ -262,7 +287,8 @@ class OverlayService : LifecycleService() {
                 bitmap = capturedBitmap
                 overlayManager.restoreBubble()
                 overlayManager.showLoading(getString(R.string.loading_translation))
-                val result = requireNotNull(translatorHelper).translateBitmap(capturedBitmap) { status ->
+                val helper = translatorHelper ?: TranslatorHelper().also { translatorHelper = it }
+                val result = helper.translateBitmap(capturedBitmap) { status ->
                     overlayManager.showLoading(status)
                 }
                 if (result == null) {
@@ -303,7 +329,19 @@ class OverlayService : LifecycleService() {
                 if (generation == requestGeneration) {
                     isProcessing = false
                     translationJob = null
+                    scheduleIdleCleanup()
                 }
+            }
+        }
+    }
+
+    private fun scheduleIdleCleanup() {
+        idleCleanupJob?.cancel()
+        if (isDestroying) return
+        idleCleanupJob = lifecycleScope.launch {
+            delay(IDLE_MODEL_RELEASE_MS)
+            if (!isProcessing && !isDestroying) {
+                translatorHelper?.releaseIdleResources()
             }
         }
     }
@@ -370,5 +408,6 @@ class OverlayService : LifecycleService() {
         private const val NOTIFICATION_ID = 4201
         private const val REQUEST_OPEN_APP = 1
         private const val REQUEST_STOP_SERVICE = 2
+        private const val IDLE_MODEL_RELEASE_MS = 90_000L
     }
 }

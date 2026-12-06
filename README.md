@@ -29,15 +29,15 @@ If Instagram is unavailable in a test environment, use another app displaying Ge
 - No Accessibility Service, backend, screenshot file, or app-specific Instagram integration is used. Screen content stays in memory and is processed on-device.
 - Text recognition uses ML Kit's **bundled Latin-script recognizer**, which handles German characters; ML Kit does not provide a separate `GermanTextRecognizerOptions` class. The bundled recognizer keeps OCR available offline.
 - The German→English translation is on-device. Its ML Kit language model may need an internet connection for its first download; the overlay shows an indeterminate progress indicator and a download status while this happens. ML Kit does not expose a byte-level download progress callback.
-- Android requires user consent from an Activity for each new MediaProjection session. The app asks during **Start Translator** (before showing the bubble), passes the result to the service, and retains one VirtualDisplay/ImageReader for subsequent taps. Reusing that display is important on Android 14, which limits a consent session to one VirtualDisplay. If Android kills the service and it restarts without the one-use consent token, it recreates the bubble but asks the user to reopen the app and grant screen capture again.
+- Android requires user consent from an Activity for each new MediaProjection session. The app asks during **Start Translator** (before showing the bubble), passes the result to the service, and retains one VirtualDisplay for subsequent taps (reusing that display is required on Android 14, which limits a consent session to one VirtualDisplay). While idle, the VirtualDisplay's output surface is detached (`setSurface(null)`), its `ImageReader` graphics buffers and background capture thread are released, and ML Kit's OCR/translation clients are lazily loaded and unloaded after inactivity—so no background frames are rendered or delivered until you select a region. If Android kills the service and it restarts without the one-use consent token, it recreates the bubble but asks the user to reopen the app and grant screen capture again.
 - The ongoing notification explains that the foreground service keeps the bubble available and provides a stop action. The service intentionally remains active while the user switches apps.
 
 ## Project layout
 
 - `MainActivity.kt` — overlay/notification permission flow and Activity-hosted MediaProjection consent.
 - `OverlayService.kt` — foreground service, capture-session owner, and OCR/translation orchestration.
-- `ScreenshotHelper.kt` — one reusable VirtualDisplay and ImageReader, including rotation resizing.
-- `TranslatorHelper.kt` — ML Kit OCR and German→English translation.
+- `ScreenshotHelper.kt` — one reusable VirtualDisplay with an on-demand ImageReader surface (detached while idle) and rotation resizing.
+- `TranslatorHelper.kt` — lazy-loaded ML Kit OCR and German→English translation with idle resource release.
 - `OverlayManager.kt` — draggable bubble, loading state, result and retry cards.
 - `RegionSelectionOverlay.kt` — full-screen drag-to-select overlay with a cancel action.
 - `ScreenRegion.kt` — selected screen bounds and capture coordinate validation.
