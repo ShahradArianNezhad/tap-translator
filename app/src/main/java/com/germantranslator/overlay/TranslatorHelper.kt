@@ -2,7 +2,7 @@ package com.germantranslator.overlay
 
 import android.graphics.Bitmap
 import com.google.mlkit.common.model.RemoteModelManager
-import com.google.mlkit.nl.translate.DownloadConditions
+import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation

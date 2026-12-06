@@ -278,7 +278,7 @@ internal class OverlayManager(private val context: Context) {
         textSize = if (isTranslation) 16f else 13f
         setTextColor(if (isTranslation) Color.rgb(25, 31, 40) else Color.rgb(103, 113, 128))
         setLineSpacing(dp(3).toFloat(), 1f)
-        textIsSelectable = true
+        setTextIsSelectable(true)
     }
 
     private fun attachCard(view: View, estimatedCardHeight: Int) {
